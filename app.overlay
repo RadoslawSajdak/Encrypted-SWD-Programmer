@@ -1,0 +1,19 @@
+/ {
+    dp0 {
+        compatible = "zephyr,swdp-gpio";
+
+        clk-gpios = <&gpio1 3 GPIO_ACTIVE_HIGH>;
+        dio-gpios = <&gpio1 4 GPIO_PULL_UP>;
+        reset-gpios = <&gpio1 6 GPIO_ACTIVE_LOW>;
+        port-write-cycles = <2>;
+        status = "okay";
+    };
+};
+
+
+&zephyr_udc0 {
+	cdc_acm_uart0 {
+		compatible = "zephyr,cdc-acm-uart";
+		label = "Enc-programmer";
+	};
+};
