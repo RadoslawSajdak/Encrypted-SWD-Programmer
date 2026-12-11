@@ -6,80 +6,62 @@
 #include <zephyr/dap/dap_link.h>
 #include <cmsis_dap.h>
 #include <zephyr/logging/log.h>
+
+#include "receive_data.h"
 /* ============================================================================================== */
 /*                                        DEFINES/TYPEDEFS                                        */
-
+#define BUFFER_SIZE 16
 /* ============================================================================================== */
 /*                                        PRIVATE VARIABLES                                       */
 
-DAP_LINK_CONTEXT_DEFINE(sample_dap_ctx, DEVICE_DT_GET_ONE(zephyr_swdp_gpio));
+/* If the input interface is much faster than output it may prepare a few blocks. However data 
+    should be received in loop based on available number */
+static K_SEM_DEFINE(drdy, 0, 4);
 LOG_MODULE_REGISTER(main, LOG_LEVEL_DBG);
 /* ============================================================================================== */
 /*                                        PRIVATE FUNCTIONS                                       */
 
-static int dap_cmd(const uint8_t *req, const char *name)
+static void data_ready(void)
 {
-    static uint8_t rsp[64] = {0};
-    int ret = dap_link_execute_cmd(&sample_dap_ctx, req, rsp);
-
-    if (ret < 0) {
-        LOG_ERR("%s failed: %d", name, ret);
-        return ret;
-    }
-    LOG_HEXDUMP_INF(rsp, ret, name);
-    return ret;
+    k_sem_give(&drdy);
 }
-
 /* ============================================================================================== */
 /*                                        PUBLIC FUNCTIONS                                        */
 int main(void)
 {
-    /* Test main - just connect to the target using DAP and reset it with pin-reset */
-    int ret = dap_link_init(&sample_dap_ctx);
-    if (ret) {
-        return ret;
+    LOG_DBG("Booted");
+    int err;
+    int num;
+    uint8_t buf[BUFFER_SIZE] = {0};
+    struct rcv_interface_config cfg = {.read_size = 4, .data_ready = data_ready};
+    err = rcv_interface_register(&cfg);
+    if (err)
+    {
+        LOG_ERR("Could not initialize rcv_interface");
+        return err;
     }
 
-    /* DAP_Connect, port SWD -> expect 02 01 */
-    static const uint8_t connect[] = {ID_DAP_CONNECT, DAP_PORT_SWD};
-
-    /* DAP_SWJ_Clock, 1 MHz (u32 LE) -> 11 00 */
-    static const uint8_t clock[] = {ID_DAP_SWJ_CLOCK, 0x40, 0x42, 0x0F, 0x00};
-
-    /* DAP_TransferConfigure: idle=0, wait_retry=100, match_retry=0 -> 04 00 */
-    static const uint8_t xfer_cfg[] = {ID_DAP_TRANSFER_CONFIGURE, 0x00, 100, 0x00, 0x00, 0x00};
-
-    /* DAP_SWD_Configure: turnaround=1, no data phase -> 13 00 */
-    static const uint8_t swd_cfg[] = {ID_DAP_SWDP_CONFIGURE, 0x00};
-
-    /* DAP_SWJ_Sequence, 136 bits, LSB first:
-     * 56x '1' (line reset), 0xE79E (JTAG->SWD), 56x '1', 8x '0' (idle)
-     * -> 12 00 */
-    static const uint8_t swj_seq[] = {ID_DAP_SWJ_SEQUENCE, 136,
-        0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-        0x9E, 0xE7,
-        0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-        0x00};
-
-    /* DAP_Transfer: index 0, count 1, request 0x02 = DP read @0x0 (DPIDR)
-     * -> 05 01 01 <DPIDR LE> */
-    static const uint8_t read_dpidr[] = {ID_DAP_TRANSFER, 0x00, 0x01, 0x02};
-
-    /* DAP_SWJ_Reset: value 0 (low = active), only nReset pin */
-    static uint8_t request_reset[] = {ID_DAP_SWJ_PINS, 0, BIT(SWDP_nRESET_PIN)};
-
-    dap_cmd(connect, "connect");
-    dap_cmd(clock, "swj_clock");
-    dap_cmd(xfer_cfg, "xfer_cfg");
-    dap_cmd(swd_cfg, "swd_cfg");
-    dap_cmd(swj_seq, "swj_seq");
-    dap_cmd(read_dpidr, "dpidr");
-    dap_cmd(request_reset, "reset");
-    k_msleep(200);
-    /* DAP_SWJ_Reset: value 1 (high = inactive), only nReset pin */
-    request_reset[1] = BIT(SWDP_nRESET_PIN);
-    dap_cmd(request_reset, "reset");
-
-    return 0;
+    LOG_INF("App started");
+    while(1)
+    {
+        k_sem_take(&drdy, K_FOREVER);
+        while(rcv_interface_byte_number() >= cfg.read_size)
+        {
+            num = rcv_interface_read_bytes(buf, cfg.read_size);
+            if (num == cfg.read_size)
+            {
+                LOG_DBG("RCV: %s (%d)", (char *)buf, cfg.read_size);
+            }
+            else if(num < cfg.read_size)
+            {
+                /* Should never happen since we run the iteration while data is ready */
+                LOG_ERR("RCV: %s (%d)", (char *)buf, cfg.read_size);
+            }
+            else
+            {
+                __ASSERT(0,"Should never enter here");
+            }
+        }
+    }
 }
 /* ============================================================================================== */

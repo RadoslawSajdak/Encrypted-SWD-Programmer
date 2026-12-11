@@ -1,0 +1,8 @@
+common:
+  tags:
+    - Encrypted-SWD-Programmer
+  integration_platforms:
+    - native_sim
+
+tests:
+  Encrypted-SWD-Programmer.utils.receive_data: {}

@@ -1,1 +1,32 @@
+menuconfig ESWDP
+    bool "Encrypted SWD Programmer app"
+    default y
+
+if ESWDP
+choice ESWDP_INTERFACE
+    bool "Encrypted SWD Programmer input interface"
+    default ESWDP_INTERFACE_USB
+
+    config ESWDP_INTERFACE_USB
+        bool "Encrypted SWD Programmer with USB input"
+        select USB_DEVICE_STACK_NEXT
+
+    config ESWDP_INTERFACE_UNSUPPORTED
+        bool "Not yet supported"
+
+endchoice
+
+if ESWDP_INTERFACE_USB
+config CDC_ACM_SERIAL_INITIALIZE_AT_BOOT
+    default n
+
+config SAMPLE_USBD_PID
+    default 0xf00d
+
+config SAMPLE_USBD_PRODUCT
+    default "Encrypted SWD Programmer"
+endif
+
+endif
+source "samples/subsys/usb/common/Kconfig.sample_usbd"
 source "Kconfig.zephyr"
