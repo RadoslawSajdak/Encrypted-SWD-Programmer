@@ -1,0 +1,1 @@
+target_sources_ifdef(CONFIG_ESWDP_INTERFACE_USB app PRIVATE usb.c)

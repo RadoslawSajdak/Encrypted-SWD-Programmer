@@ -6,11 +6,12 @@ project(encrypted-swd-programmer)
 
 include(${ZEPHYR_BASE}/samples/subsys/usb/common/common.cmake)
 FILE(GLOB app_sources ${APP_SOURCE_DIR}/*.c)
-target_include_directories(app PRIVATE src/utils)
+
+target_include_directories(app PRIVATE
+                            ${APP_SOURCE_DIR}/utils/include)
 
 target_sources(app PRIVATE
                 ${app_sources}
                 ${APP_SOURCE_DIR}/utils/receive_data.c
                 )
-
-target_sources_ifdef(CONFIG_ESWDP_INTERFACE_USB app PRIVATE ${APP_SOURCE_DIR}/utils/usb.c)
+add_subdirectory(${APP_SOURCE_DIR}/utils/interfaces)

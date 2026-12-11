@@ -4,7 +4,6 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/ring_buffer.h>
 
-// #include "usb.h"
 /* ============================================================================================== */
 /*                                        DEFINES/TYPEDEFS                                        */
 #define RING_BUF_SIZE 2048
@@ -21,7 +20,6 @@ static struct ring_buf ringbuf;
 /*                                        PUBLIC FUNCTIONS                                        */
 int rcv_interface_register(struct rcv_interface_config *config)
 {
-    // int err;
     if (!config || !config->data_ready)
     {
         return -EINVAL;
@@ -32,12 +30,6 @@ int rcv_interface_register(struct rcv_interface_config *config)
         return -EALREADY;
     }
 
-    // TODO: interface API
-    // err = usb_init();
-    // if (err)
-    // {
-    //     return err;
-    // }
     ring_buf_init(&ringbuf, sizeof(ring_buffer), ring_buffer);
     memcpy(&cfg, config, sizeof(struct rcv_interface_config));
     cfg._initialized =  true;
@@ -92,6 +84,15 @@ int rcv_interface_read_bytes(uint8_t *data, uint16_t len)
         return -ENODEV;
     }
     return ring_buf_get(&ringbuf, data, len);
+}
+
+int rcv_interface_free_space(void)
+{
+    if (!cfg._initialized)
+    {
+        return -ENODEV;
+    }
+    return ring_buf_space_get(&ringbuf);
 }
 
 /* ============================================================================================== */

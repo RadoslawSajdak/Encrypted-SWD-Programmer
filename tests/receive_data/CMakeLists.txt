@@ -7,7 +7,7 @@ project(receive_data)
 set(src_dir "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 
 target_include_directories(app PRIVATE
-  "${src_dir}/src/utils"
+  "${src_dir}/src/utils/include"
 )
 
 target_sources(app PRIVATE

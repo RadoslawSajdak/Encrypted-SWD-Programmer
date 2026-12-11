@@ -8,6 +8,8 @@
 #include <zephyr/logging/log.h>
 
 #include "receive_data.h"
+#include "rcv_interface.h"
+#include "usb.h"
 /* ============================================================================================== */
 /*                                        DEFINES/TYPEDEFS                                        */
 #define BUFFER_SIZE 16
@@ -33,7 +35,18 @@ int main(void)
     int err;
     int num;
     uint8_t buf[BUFFER_SIZE] = {0};
-    struct rcv_interface_config cfg = {.read_size = 4, .data_ready = data_ready};
+    struct rcv_interface_config cfg = {.read_size = 4,
+                                       .data_ready = data_ready};
+    struct rcv_api interface = {.write_cb = rcv_interface_write,
+                                .free_space_get = rcv_interface_free_space};
+
+    err = usb_init(&interface);
+    if (err)
+    {
+        LOG_ERR("Could not set up USB");
+        return err;
+    }
+
     err = rcv_interface_register(&cfg);
     if (err)
     {
