@@ -39,7 +39,7 @@ config ESWDP_ENCRYPTED
 
 choice ESWDP_ENCRYPTION_METHOD
     bool "Select encryption method based on used hardware"
-    default ESWDP_ENCRYPTION_METHOD_SW if SOC_SERIES_NRF54L #TODO change to hw
+    default ESWDP_ENCRYPTION_METHOD_SW if SOC_SERIES_NRF54L || ARCH_POSIX #TODO change to hw
     default ESWDP_ENCRYPTION_METHOD_HW if !SOC_SERIES_NRF54L
 
     config ESWDP_ENCRYPTION_METHOD_SW

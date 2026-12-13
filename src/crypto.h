@@ -25,7 +25,7 @@
 /* ============================================================================================== */
 /*                                        PUBLIC FUNCTIONS                                        */
 int crypto_provision_key(void);
-int crypto_get_simple_sha256(const uint8_t *data, size_t len, uint8_t hash[SHA256_LEN]);
+int crypto_get_sha256(const uint8_t *data, size_t len, uint8_t hash[SHA256_LEN]);
 int crypto_sha256_start(k_timeout_t timeout);
 int crypto_sha256_update(const uint8_t *data, size_t len);
 int crypto_sha256_done(uint8_t hash[SHA256_LEN]);
