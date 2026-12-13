@@ -16,6 +16,46 @@ choice ESWDP_INTERFACE
 
 endchoice
 
+config ESWDP_ENCRYPTED
+    bool "ESWDP received data are encrypted"
+    #TODO KMU for nordic MCU - need to use nrf-sdk
+    default y
+
+    select PSA_CRYPTO
+    select PSA_WANT_GENERATE_RANDOM
+    select PSA_WANT_ALG_SHA_256
+    select PSA_WANT_ALG_ECDH
+    select PSA_WANT_ECC_SECP_R1_256
+    select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_BASIC
+    select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_GENERATE
+    select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_IMPORT
+    select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_EXPORT
+    select PSA_WANT_KEY_TYPE_ECC_PUBLIC_KEY
+
+    select PSA_WANT_ALG_HKDF
+    select PSA_WANT_KEY_TYPE_DERIVE
+    select PSA_WANT_KEY_TYPE_AES
+    select PSA_WANT_ALG_GCM
+
+choice ESWDP_ENCRYPTION_METHOD
+    bool "Select encryption method based on used hardware"
+    default ESWDP_ENCRYPTION_METHOD_SW if SOC_SERIES_NRF54L #TODO change to hw
+    default ESWDP_ENCRYPTION_METHOD_HW if !SOC_SERIES_NRF54L
+
+    config ESWDP_ENCRYPTION_METHOD_SW
+        bool "Software encryption"
+        select SECURE_STORAGE
+        select ENTROPY_GENERATOR
+        select FLASH
+        select FLASH_MAP
+        select ZMS
+
+    config ESWDP_ENCRYPTION_METHOD_HW
+        bool "Hardware encryption"
+        select UNSUPPORTED
+
+endchoice
+
 if ESWDP_INTERFACE_USB
 config CDC_ACM_SERIAL_INITIALIZE_AT_BOOT
     default n

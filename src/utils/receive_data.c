@@ -18,7 +18,7 @@ static struct ring_buf ringbuf;
 
 /* ============================================================================================== */
 /*                                        PUBLIC FUNCTIONS                                        */
-int rcv_interface_register(struct rcv_interface_config *config)
+int rcv_interface_register(const struct rcv_interface_config *config)
 {
     if (!config || !config->data_ready)
     {

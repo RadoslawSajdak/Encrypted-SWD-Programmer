@@ -8,6 +8,9 @@
         port-write-cycles = <2>;
         status = "okay";
     };
+    chosen {
+		zephyr,secure-storage-its-partition = &storage_partition;
+	};
 };
 
 

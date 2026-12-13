@@ -20,7 +20,7 @@ struct rcv_interface_config
 
 /* ============================================================================================== */
 /*                                        PUBLIC FUNCTIONS                                        */
-int rcv_interface_register(struct rcv_interface_config *config);
+int rcv_interface_register(const struct rcv_interface_config *config);
 int rcv_interface_unregister(void);
 int rcv_interface_write(uint8_t *b, uint32_t len);
 int rcv_interface_byte_number(void);
