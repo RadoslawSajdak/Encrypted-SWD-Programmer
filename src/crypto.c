@@ -19,6 +19,7 @@ struct current_operation
 
 static K_MUTEX_DEFINE(sha256_lock);
 static struct current_operation cop = {0};
+static psa_key_id_t aes_key = PSA_KEY_ID_NULL;
 static const uint8_t kdf_info[] = "ESWDP-v1 ECIES P-256 HKDF-SHA256 AES-256-GCM";
 
 LOG_MODULE_REGISTER(crypto, LOG_LEVEL_DBG);
@@ -63,65 +64,6 @@ static int psa_to_errno(psa_status_t status)
     default:                          return -EIO;
     }
 }
-
-static int derive_aes_key(const uint8_t eph_pub[CRYPTO_PUBKEY_LEN], psa_key_id_t *aes_key)
-{
-    psa_key_derivation_operation_t op = PSA_KEY_DERIVATION_OPERATION_INIT;
-    psa_key_attributes_t attr = PSA_KEY_ATTRIBUTES_INIT;
-    uint8_t salt[2 * CRYPTO_PUBKEY_LEN];
-    size_t dev_pub_len;
-    psa_status_t status;
-    int err;
-
-    memcpy(salt, eph_pub, CRYPTO_PUBKEY_LEN);
-    err = crypto_get_public_key(&salt[CRYPTO_PUBKEY_LEN], CRYPTO_PUBKEY_LEN, &dev_pub_len);
-    if (err) {
-        return err;
-    }
-
-    /* SALT -> SECRET -> INFO */
-    status = psa_key_derivation_setup(&op,
-        PSA_ALG_KEY_AGREEMENT(PSA_ALG_ECDH, PSA_ALG_HKDF(PSA_ALG_SHA_256)));
-    if (status != PSA_SUCCESS) {
-        goto out;
-    }
-
-    status = psa_key_derivation_input_bytes(&op, PSA_KEY_DERIVATION_INPUT_SALT,
-                        salt, sizeof(salt));
-    if (status != PSA_SUCCESS) {
-        goto out;
-    }
-
-    status = psa_key_derivation_key_agreement(&op, PSA_KEY_DERIVATION_INPUT_SECRET,
-                          CRYPTO_PRIV_KEY_ID,
-                          eph_pub, CRYPTO_PUBKEY_LEN);
-    if (status != PSA_SUCCESS) {
-        goto out;
-    }
-
-    status = psa_key_derivation_input_bytes(&op, PSA_KEY_DERIVATION_INPUT_INFO,
-                        kdf_info, sizeof(kdf_info) - 1); /* remove '\0' */
-    if (status != PSA_SUCCESS) {
-        goto out;
-    }
-
-    psa_set_key_type(&attr, PSA_KEY_TYPE_AES);
-    psa_set_key_bits(&attr, 256);
-    psa_set_key_usage_flags(&attr, PSA_KEY_USAGE_DECRYPT);
-    psa_set_key_algorithm(&attr, PSA_ALG_GCM);
-
-    status = psa_key_derivation_output_key(&attr, &op, aes_key);
-
-out:
-    psa_key_derivation_abort(&op);
-    psa_reset_key_attributes(&attr);
-    if (status != PSA_SUCCESS) {
-        LOG_ERR("derive_aes_key: %d", status);
-    }
-    return psa_to_errno(status);
-}
-
-
 
 /* ============================================================================================== */
 /*                                        PUBLIC FUNCTIONS                                        */
@@ -237,27 +179,93 @@ out:
     return ret;
 }
 
-int crypto_decrypt(const uint8_t host_pub[CRYPTO_PUBKEY_LEN],
-           const uint8_t nonce[CRYPTO_NONCE_LEN],
+int crypto_derive_aes_key(const uint8_t eph_pub[CRYPTO_PUBKEY_LEN])
+{
+    psa_key_derivation_operation_t op = PSA_KEY_DERIVATION_OPERATION_INIT;
+    psa_key_attributes_t attr = PSA_KEY_ATTRIBUTES_INIT;
+    uint8_t salt[2 * CRYPTO_PUBKEY_LEN];
+    size_t dev_pub_len;
+    psa_status_t status;
+    int err;
+
+    if (aes_key != PSA_KEY_ID_NULL)
+    {
+        return -EALREADY;
+    }
+
+    memcpy(salt, eph_pub, CRYPTO_PUBKEY_LEN);
+    err = crypto_get_public_key(&salt[CRYPTO_PUBKEY_LEN], CRYPTO_PUBKEY_LEN, &dev_pub_len);
+    if (err) {
+        return err;
+    }
+
+    /* SALT -> SECRET -> INFO */
+    status = psa_key_derivation_setup(&op,
+        PSA_ALG_KEY_AGREEMENT(PSA_ALG_ECDH, PSA_ALG_HKDF(PSA_ALG_SHA_256)));
+    if (status != PSA_SUCCESS) {
+        goto out;
+    }
+
+    status = psa_key_derivation_input_bytes(&op, PSA_KEY_DERIVATION_INPUT_SALT,
+                        salt, sizeof(salt));
+    if (status != PSA_SUCCESS) {
+        goto out;
+    }
+
+    status = psa_key_derivation_key_agreement(&op, PSA_KEY_DERIVATION_INPUT_SECRET,
+                          CRYPTO_PRIV_KEY_ID,
+                          eph_pub, CRYPTO_PUBKEY_LEN);
+    if (status != PSA_SUCCESS) {
+        goto out;
+    }
+
+    status = psa_key_derivation_input_bytes(&op, PSA_KEY_DERIVATION_INPUT_INFO,
+                        kdf_info, sizeof(kdf_info) - 1); /* remove '\0' */
+    if (status != PSA_SUCCESS) {
+        goto out;
+    }
+
+    psa_set_key_type(&attr, PSA_KEY_TYPE_AES);
+    psa_set_key_bits(&attr, 256);
+    psa_set_key_usage_flags(&attr, PSA_KEY_USAGE_DECRYPT);
+    psa_set_key_algorithm(&attr, PSA_ALG_GCM);
+
+    status = psa_key_derivation_output_key(&attr, &op, &aes_key);
+
+out:
+    psa_key_derivation_abort(&op);
+    psa_reset_key_attributes(&attr);
+    if (status != PSA_SUCCESS) {
+        LOG_ERR("derive_aes_key: %d", status);
+    }
+    return psa_to_errno(status);
+}
+
+int crypto_destroy_aes_key(void)
+{
+    int err = psa_to_errno(psa_destroy_key(aes_key));
+    aes_key = PSA_KEY_ID_NULL;
+    return err;
+}
+
+int crypto_decrypt(const uint8_t nonce[CRYPTO_NONCE_LEN],
            const uint8_t *aad, size_t aad_len,
            const uint8_t *ct, size_t ct_len,
            uint8_t *out, size_t out_size, size_t *out_len)
 {
-    psa_key_id_t aes_key = PSA_KEY_ID_NULL;
+    
     psa_status_t status;
     int err;
 
-    if (host_pub == NULL || nonce == NULL || ct == NULL || out == NULL || out_len == NULL ||
-        (aad == NULL && aad_len != 0) || ct_len < CRYPTO_TAG_LEN) {
+    if (aes_key == PSA_KEY_ID_NULL) {
+        return -EAGAIN;
+    }
+    if (!nonce || !ct || !out || !out_len ||
+        (!aad && aad_len != 0) || ct_len < CRYPTO_TAG_LEN) {
         return -EINVAL;
     }
     if (out_size < ct_len - CRYPTO_TAG_LEN) {
         return -ENOBUFS;
-    }
-
-    err = derive_aes_key(host_pub, &aes_key);
-    if (err) {
-        return err;
     }
 
     status = psa_aead_decrypt(aes_key, PSA_ALG_GCM,
@@ -265,7 +273,6 @@ int crypto_decrypt(const uint8_t host_pub[CRYPTO_PUBKEY_LEN],
                   aad, aad_len,
                   ct, ct_len,
                   out, out_size, out_len);
-    psa_destroy_key(aes_key);
 
     if (status != PSA_SUCCESS) {
         memset(out, 0, out_size);

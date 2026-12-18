@@ -30,8 +30,9 @@ int crypto_sha256_start(k_timeout_t timeout);
 int crypto_sha256_update(const uint8_t *data, size_t len);
 int crypto_sha256_done(uint8_t hash[SHA256_LEN]);
 int crypto_get_public_key(uint8_t *pub, size_t pub_size, size_t *pub_len);
-int crypto_decrypt(const uint8_t host_pub[CRYPTO_PUBKEY_LEN],
-		   const uint8_t nonce[CRYPTO_NONCE_LEN],
+int crypto_derive_aes_key(const uint8_t eph_pub[CRYPTO_PUBKEY_LEN]);
+int crypto_destroy_aes_key(void);
+int crypto_decrypt(const uint8_t nonce[CRYPTO_NONCE_LEN],
 		   const uint8_t *aad, size_t aad_len,
 		   const uint8_t *ct, size_t ct_len,
 		   uint8_t *out, size_t out_size, size_t *out_len);
